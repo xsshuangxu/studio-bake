@@ -10,7 +10,7 @@ export type Product = {
   promoPrice?: number;
   category: CategoryId;
   tags: string[];
-  /** CSS gradient fallback + optional image URL */
+  /** Product photo URL */
   image: string;
   accent: string;
 };
@@ -40,15 +40,15 @@ export const categories: {
     id: "seasonal",
     zh: "季节节日",
     en: "Seasonal & holiday",
-    blurbZh: "应节主题，跟着节日换菜单。",
-    blurbEn: "Festival themes that rotate with the calendar.",
+    blurbZh: "冬日与节日限定，跟着日历换菜单。",
+    blurbEn: "Winter and holiday themes that rotate with the calendar.",
   },
   {
     id: "promo",
     zh: "优惠团购",
     en: "Promotions",
-    blurbZh: "特价与团购（团购），适合分享。",
-    blurbEn: "Sale prices and group-buy (团购) packs.",
+    blurbZh: "特价与团购装，适合分享。",
+    blurbEn: "Sale prices and group-buy packs for sharing.",
   },
 ];
 
@@ -76,7 +76,7 @@ export const products: Product[] = [
     category: "classic",
     tags: ["面包", "Bread"],
     image:
-      "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=800&q=80",
+      "https://images.unsplash.com/photo-1586444248902-2f64eddc13df?w=800&q=80",
     accent: "#C4A484",
   },
   {
@@ -89,7 +89,7 @@ export const products: Product[] = [
     category: "classic",
     tags: ["蛋糕", "Cake"],
     image:
-      "https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=800&q=80",
+      "https://images.unsplash.com/photo-1621303837174-89787a7d4729?w=800&q=80",
     accent: "#5C6B4A",
   },
   {
@@ -128,7 +128,7 @@ export const products: Product[] = [
     category: "rnd",
     tags: ["新品", "R&D"],
     image:
-      "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=800&q=80",
+      "https://images.unsplash.com/photo-1603532648955-039310d9ed75?w=800&q=80",
     accent: "#D4A017",
   },
   {
@@ -154,60 +154,60 @@ export const products: Product[] = [
     category: "rnd",
     tags: ["新品", "Tart"],
     image:
-      "https://images.unsplash.com/photo-1464305795204-b18ebe11b1f6?w=800&q=80",
+      "https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=800&q=80",
     accent: "#6B7B3A",
   },
   {
-    id: "lunar-osmanthus",
-    nameZh: "桂花年糕小方",
-    nameEn: "Osmanthus nian gao squares",
-    descZh: "节日限定：桂花香糯米糕，适合分享。",
-    descEn: "Festival limited: fragrant osmanthus sticky-rice squares.",
-    price: 24,
+    id: "ginger-molasses",
+    nameZh: "姜糖糖浆软饼",
+    nameEn: "Ginger molasses soft cookies",
+    descZh: "冬日限定：暖姜与黑糖浆，一盒 8 片。",
+    descEn: "Winter limited: warm ginger & molasses — box of 8.",
+    price: 16,
     category: "seasonal",
-    tags: ["节日", "Holiday"],
+    tags: ["冬日", "Winter"],
     image:
-      "https://images.unsplash.com/photo-1486427944299-d1955d23e343?w=800&q=80",
-    accent: "#C9A227",
-  },
-  {
-    id: "red-bean-mooncake",
-    nameZh: "手工红豆月饼（4 枚）",
-    nameEn: "Handmade red bean mooncakes (4)",
-    descZh: "中秋主题，酥皮红豆馅，小份装。",
-    descEn: "Mid-Autumn theme — flaky crust, red bean filling.",
-    price: 32,
-    category: "seasonal",
-    tags: ["节日", "Holiday"],
-    image:
-      "https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=800&q=80",
+      "https://images.unsplash.com/photo-1481391319762-47dff72954d9?w=800&q=80",
     accent: "#8B4513",
   },
   {
-    id: "spring-blossom-cake",
-    nameZh: "樱花奶油小蛋糕",
-    nameEn: "Sakura cream petit gateau",
-    descZh: "春日限定：淡粉色奶油与樱花盐。",
-    descEn: "Spring limited: soft pink cream and sakura salt.",
-    price: 11,
+    id: "cranberry-orange-loaf",
+    nameZh: "蔓越莓橙皮磅蛋糕",
+    nameEn: "Cranberry orange loaf",
+    descZh: "节日限定：酸甜莓果与橙皮香。",
+    descEn: "Holiday limited: tart cranberries and orange zest.",
+    price: 22,
+    category: "seasonal",
+    tags: ["节日", "Holiday"],
+    image:
+      "https://images.unsplash.com/photo-1607920591413-4ec007e70023?w=800&q=80",
+    accent: "#A52A2A",
+  },
+  {
+    id: "spiced-stollen-slice",
+    nameZh: "香料史多伦切片",
+    nameEn: "Spiced stollen slice",
+    descZh: "冬日香料与果干，黄油糖霜轻覆。",
+    descEn: "Winter spices & dried fruit under a light sugar glaze.",
+    price: 8,
     category: "seasonal",
     tags: ["季节", "Seasonal"],
     image:
-      "https://images.unsplash.com/photo-1464349095439-eebde19e1a35?w=800&q=80",
-    accent: "#D4A5A5",
+      "https://images.unsplash.com/photo-1481391319762-47dff72954d9?w=800&q=80",
+    accent: "#C9A227",
   },
   {
     id: "group-brioche-pack",
     nameZh: "牛奶吐司团购装（3 条）",
     nameEn: "Milk loaf group-buy (3 loaves)",
     descZh: "团购特价，适合办公室或家庭分享。",
-    descEn: "团购 deal — office or family share pack.",
+    descEn: "Group-buy deal — office or family share pack.",
     price: 42,
     promoPrice: 36,
     category: "promo",
     tags: ["团购", "Sale"],
     image:
-      "https://images.unsplash.com/photo-1585478259715-876acc5be8eb?w=800&q=80",
+      "https://images.unsplash.com/photo-1586444248902-2f64eddc13df?w=800&q=80",
     accent: "#B8860B",
   },
   {
@@ -221,7 +221,7 @@ export const products: Product[] = [
     category: "promo",
     tags: ["特价", "Sale"],
     image:
-      "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=800&q=80",
+      "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?w=800&q=80",
     accent: "#8B7355",
   },
   {

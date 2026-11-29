@@ -19,15 +19,21 @@ export function PickupAbout() {
               <span className="font-zh">固定时间，当面取走</span>
             </h2>
             <p className="mt-4 max-w-lg text-[var(--cocoa-soft)]">
-              <span className="font-zh">每周固定时段预约自取，取货前请先完成付款确认。</span>
-              <span className="mt-1 block">
-                Scheduled Saturday window — pay first to confirm your pickup
-                spot.
+              <span className="font-zh">
+                每周固定时段预约自取，取货前请先完成付款确认。
               </span>
+              <span className="mt-1 block">
+                Scheduled {p.weekdayEn} window — pay first to confirm your
+                pickup spot.
+              </span>
+            </p>
+            <p className="mt-4 text-sm text-[var(--sage)]">
+              {p.scopeZh}
+              <span className="mt-1 block opacity-90">{p.scopeEn}</span>
             </p>
           </div>
 
-          <div className="rounded-3xl border border-[var(--line)] bg-white/40 p-6 backdrop-blur-sm md:p-8">
+          <div className="border border-[var(--line)] bg-white/40 p-6 backdrop-blur-sm md:p-8">
             <dl className="space-y-5 text-[var(--cocoa)]">
               <div>
                 <dt className="text-xs uppercase tracking-[0.16em] text-[var(--cocoa-soft)]/70">
@@ -51,7 +57,8 @@ export function PickupAbout() {
                   {p.locationEn}
                 </dd>
                 <dd className="mt-2 text-sm text-[var(--sage)]">
-                  {p.areaNoteZh} / {p.areaNoteEn}
+                  {p.areaNoteZh}
+                  <span className="mt-0.5 block">{p.areaNoteEn}</span>
                 </dd>
               </div>
               <div>

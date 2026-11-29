@@ -1,6 +1,16 @@
 import { site } from "@/content/site";
 
+function isUnset(value: string) {
+  const v = value.trim();
+  return !v || v.includes("YOUR_") || v.includes("example.com");
+}
+
 export function Footer() {
+  const email = site.contact.email;
+  const wechat = site.contact.wechatId;
+  const emailReady = !isUnset(email);
+  const wechatReady = !isUnset(wechat);
+
   return (
     <footer className="border-t border-[var(--line)] bg-[var(--mist)]/60">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-12 md:flex-row md:items-end md:justify-between md:px-8">
@@ -18,9 +28,14 @@ export function Footer() {
         </div>
         <div className="text-sm text-[var(--cocoa-soft)]">
           <p>
-            WeChat {site.contact.wechatId}
+            WeChat{" "}
+            {wechatReady ? wechat : "（编辑 site.ts · set contact.wechatId）"}
           </p>
-          <p>{site.contact.email}</p>
+          <p>
+            {emailReady
+              ? email
+              : "Email（编辑 site.ts · set contact.email）"}
+          </p>
           <p className="mt-3 text-xs opacity-60">
             两人手工 · Greater Boston · Pickup first
           </p>

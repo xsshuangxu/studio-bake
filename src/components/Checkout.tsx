@@ -1,11 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { products, priceOf } from "@/content/products";
 import { site } from "@/content/site";
 import {
+  buildMailtoHref,
+  buildSmsHref,
+  formatOrderSummary,
   formatPickupDate,
+  isPlaceholderHandle,
   makeOrderId,
+  postOrderWebhook,
   saveOrder,
   updateOrderStatus,
   upcomingPickupDates,
@@ -15,6 +20,40 @@ import { useCart } from "./CartProvider";
 import { CARD_PAYMENTS_ENABLED, DELIVERY_ENABLED } from "./FutureSlots";
 
 type Step = "cart" | "pickup" | "contact" | "confirm";
+
+const MERCHANT_SESSION_KEY = "studio-bake-merchant-unlocked";
+
+function useMerchantUnlocked(): [boolean, (pass: string) => boolean] {
+  const [unlocked, setUnlocked] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(MERCHANT_SESSION_KEY) === "1") {
+        setUnlocked(true);
+      }
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("merchant") === "1" && site.merchant.unlockPassphrase) {
+        // Stay locked until passphrase entered in UI
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  function tryUnlock(pass: string): boolean {
+    const expected = site.merchant.unlockPassphrase;
+    if (!expected || pass !== expected) return false;
+    try {
+      sessionStorage.setItem(MERCHANT_SESSION_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    setUnlocked(true);
+    return true;
+  }
+
+  return [unlocked, tryUnlock];
+}
 
 export function Checkout() {
   const {
@@ -34,10 +73,28 @@ export function Checkout() {
   const [wechat, setWechat] = useState("");
   const [note, setNote] = useState("");
   const [order, setOrder] = useState<Order | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"id" | "summary" | "venmo" | "zelle" | null>(
+    null,
+  );
   const [paidClaimed, setPaidClaimed] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [notifyHint, setNotifyHint] = useState("");
+  const [merchantUnlocked, tryUnlock] = useMerchantUnlocked();
+  const [merchantPass, setMerchantPass] = useState("");
+  const [showMerchantGate, setShowMerchantGate] = useState(false);
 
   const dates = useMemo(() => upcomingPickupDates(4), []);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("merchant") === "1" && site.merchant.unlockPassphrase) {
+        setShowMerchantGate(true);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const lineDetails = lines
     .map((l) => {
@@ -54,12 +111,28 @@ export function Checkout() {
 
   function close() {
     setCheckoutOpen(false);
+    setFormError("");
     if (!order) {
       setStep("cart");
     }
   }
 
-  function submitOrder() {
+  function flashCopy(kind: typeof copied) {
+    setCopied(kind);
+    setTimeout(() => setCopied(null), 1600);
+  }
+
+  async function submitOrder() {
+    if (!name.trim() || !phone.trim()) {
+      setFormError("请填写姓名与手机 · Name and phone are required.");
+      return;
+    }
+    if (!pickupDate) {
+      setFormError("请选择取货日期 · Choose a pickup date.");
+      setStep("pickup");
+      return;
+    }
+    setFormError("");
     const id = makeOrderId();
     const slotLabel = `${site.pickup.weekdayEn} ${site.pickup.windowEn}`;
     const next: Order = {
@@ -69,39 +142,83 @@ export function Checkout() {
       lines: lines.map((l) => ({ ...l })),
       pickupDate,
       pickupSlotLabel: slotLabel,
-      contact: { name, phone, wechat: wechat || undefined, note: note || undefined },
+      contact: {
+        name: name.trim(),
+        phone: phone.trim(),
+        wechat: wechat.trim() || undefined,
+        note: note.trim() || undefined,
+      },
       total,
     };
     saveOrder(next);
     setOrder(next);
     setPaidClaimed(false);
+    setNotifyHint("");
     setStep("confirm");
     clear();
+    void postOrderWebhook(next);
+  }
+
+  function copyText(text: string, kind: typeof copied) {
+    void navigator.clipboard.writeText(text).then(() => flashCopy(kind));
   }
 
   function copyId() {
     if (!order) return;
-    void navigator.clipboard.writeText(order.id).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    });
+    copyText(order.id, "id");
+  }
+
+  function copySummary() {
+    if (!order) return;
+    copyText(formatOrderSummary(order), "summary");
+    setNotifyHint(
+      "已复制订单摘要 — 请粘贴到微信发给店主。Copied — paste into WeChat to the baker.",
+    );
+  }
+
+  function openMailto() {
+    if (!order) return;
+    const href = buildMailtoHref(order);
+    if (!href) {
+      setNotifyHint(
+        "店主尚未配置订单邮箱（site.orders.notifyEmail）。请改用复制摘要发微信。Notify email not configured yet — copy summary for WeChat instead.",
+      );
+      return;
+    }
+    window.location.href = href;
+    setNotifyHint("已打开邮件 · Email draft opened.");
+  }
+
+  function openSms() {
+    if (!order) return;
+    const href = buildSmsHref(order);
+    if (!href) {
+      setNotifyHint(
+        "店主尚未配置短信号码（site.orders.notifyPhone）。SMS number not configured.",
+      );
+      return;
+    }
+    window.location.href = href;
+    setNotifyHint("已打开短信 · SMS draft opened.");
   }
 
   function markIvePaid() {
     if (!order) return;
-    // Demo: customer claims payment; merchant can later flip status.
-    // For demo UX we keep status as awaiting_payment until "merchant mark paid",
-    // but record the claim in note via local flag.
     setPaidClaimed(true);
   }
 
   function merchantMarkPaid() {
-    if (!order) return;
+    if (!order || !merchantUnlocked) return;
     const updated = updateOrderStatus(order.id, "paid");
     if (updated) setOrder({ ...updated });
   }
 
   if (!checkoutOpen) return null;
+
+  const showVenmo = !isPlaceholderHandle(site.payment.venmo);
+  const showZelle = !isPlaceholderHandle(site.payment.zelle);
+  const showWechatQr = Boolean(site.payment.wechatQrSrc.trim());
+  const paymentConfigured = showVenmo || showZelle || showWechatQr;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -130,7 +247,14 @@ export function Checkout() {
               key={s}
               className={step === s ? "text-[var(--butter-deep)]" : ""}
             >
-              {i + 1}.{s === "cart" ? "选购" : s === "pickup" ? "取货" : s === "contact" ? "联系" : "付款"}
+              {i + 1}.
+              {s === "cart"
+                ? "选购 Cart"
+                : s === "pickup"
+                  ? "取货 Pickup"
+                  : s === "contact"
+                    ? "联系 Contact"
+                    : "付款 Pay"}
             </span>
           ))}
         </div>
@@ -198,8 +322,7 @@ export function Checkout() {
                 ))
               )}
 
-              {/* Fulfillment mode — delivery disabled slot */}
-              <div className="rounded-2xl border border-[var(--line)] bg-white/40 p-4 text-sm">
+              <div className="border border-[var(--line)] bg-white/40 p-4 text-sm">
                 <p className="font-zh text-[var(--cocoa)]">履约方式</p>
                 <p className="text-xs text-[var(--cocoa-soft)]">Fulfillment</p>
                 <div className="mt-3 space-y-2">
@@ -218,7 +341,7 @@ export function Checkout() {
                     <input type="radio" disabled={!DELIVERY_ENABLED} />
                     <span>
                       快递配送 Delivery
-                      {!DELIVERY_ENABLED && " — 即将推出"}
+                      {!DELIVERY_ENABLED && " — 即将推出 soon"}
                     </span>
                   </label>
                 </div>
@@ -231,7 +354,7 @@ export function Checkout() {
               <p className="font-zh text-[var(--cocoa)]">
                 选择取货日期
                 <span className="mt-1 block text-sm font-normal text-[var(--cocoa-soft)]">
-                  Choose a Saturday pickup date ({site.pickup.windowEn})
+                  Choose a {site.pickup.weekdayEn} pickup ({site.pickup.windowEn})
                 </span>
               </p>
               <div className="space-y-2">
@@ -239,8 +362,11 @@ export function Checkout() {
                   <button
                     key={d}
                     type="button"
-                    onClick={() => setPickupDate(d)}
-                    className={`w-full rounded-2xl border px-4 py-3 text-left transition ${
+                    onClick={() => {
+                      setPickupDate(d);
+                      setFormError("");
+                    }}
+                    className={`w-full border px-4 py-3 text-left transition ${
                       pickupDate === d
                         ? "border-[var(--butter)] bg-[var(--butter)]/15"
                         : "border-[var(--line)] bg-white/40"
@@ -253,10 +379,21 @@ export function Checkout() {
                   </button>
                 ))}
               </div>
+              {formError && step === "pickup" && (
+                <p className="text-sm text-[var(--clay)]">{formError}</p>
+              )}
               <p className="text-xs leading-relaxed text-[var(--cocoa-soft)]">
                 {site.pickup.locationZh}
                 <br />
                 {site.pickup.locationEn}
+                <br />
+                <span className="mt-2 inline-block text-[var(--sage)]">
+                  {site.pickup.scopeZh}
+                </span>
+              </p>
+              <p className="text-xs text-[var(--cocoa-soft)]">
+                {site.pickup.leadTimeZh}
+                <span className="mt-0.5 block">{site.pickup.leadTimeEn}</span>
               </p>
             </div>
           )}
@@ -274,8 +411,12 @@ export function Checkout() {
                 <input
                   className="input-field mt-1"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setFormError("");
+                  }}
                   required
+                  autoComplete="name"
                 />
               </label>
               <label className="block text-sm">
@@ -283,20 +424,24 @@ export function Checkout() {
                 <input
                   className="input-field mt-1"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    setFormError("");
+                  }}
                   inputMode="tel"
+                  autoComplete="tel"
                   required
                 />
               </label>
               <label className="block text-sm">
                 <span className="text-[var(--cocoa-soft)]">
-                  微信 WeChat（可选）
+                  你的微信 Your WeChat（可选 optional）
                 </span>
                 <input
                   className="input-field mt-1"
                   value={wechat}
                   onChange={(e) => setWechat(e.target.value)}
-                  placeholder={site.contact.wechatId}
+                  placeholder="e.g. your_wechat_id"
                 />
               </label>
               <label className="block text-sm">
@@ -308,19 +453,26 @@ export function Checkout() {
                   placeholder="唐人街取货 / allergies / etc."
                 />
               </label>
+              {formError && (
+                <p className="text-sm text-[var(--clay)]">{formError}</p>
+              )}
             </div>
           )}
 
           {step === "confirm" && order && (
             <div className="space-y-5">
-              <div className="rounded-2xl bg-[var(--cocoa)] p-5 text-[var(--flour)]">
+              <div className="bg-[var(--cocoa)] p-5 text-[var(--flour)]">
                 <p className="text-xs uppercase tracking-[0.16em] text-[var(--butter)]">
                   订单已提交 · Awaiting payment
                 </p>
                 <p className="mt-2 font-display text-3xl">{order.id}</p>
                 <p className="mt-1 text-sm text-[var(--flour)]/70">
                   状态 Status:{" "}
-                  {order.status === "paid" ? "已付款 Paid" : "待付款 Awaiting payment"}
+                  {order.status === "paid"
+                    ? "已付款 Paid"
+                    : paidClaimed
+                      ? "待店主核对 · Pending baker confirmation"
+                      : "待付款 Awaiting payment"}
                 </p>
                 <p className="mt-3 font-display text-2xl">
                   ${order.total.toFixed(2)}
@@ -331,34 +483,161 @@ export function Checkout() {
                 </p>
               </div>
 
-              <div className="space-y-3 text-sm text-[var(--cocoa)]">
-                <p className="font-zh font-medium">请完成付款以确认取货名额</p>
-                <p className="text-[var(--cocoa-soft)]">
-                  Pay via Venmo or Zelle (primary in Boston). Include your order
-                  ID in the memo.
+              {/* Step 1: notify baker */}
+              <div className="space-y-3 border border-[var(--line)] bg-white/50 p-4">
+                <p className="font-zh font-medium text-[var(--cocoa)]">
+                  ① 把订单发给店主
+                  <span className="mt-0.5 block text-sm font-normal text-[var(--cocoa-soft)]">
+                    Notify the bakery (orders stay on your phone until you send)
+                  </span>
                 </p>
-                <ul className="space-y-2 rounded-2xl border border-[var(--line)] bg-white/50 p-4">
-                  <li>
-                    <strong>Venmo</strong> {site.payment.venmo}
-                  </li>
-                  <li>
-                    <strong>Zelle</strong> {site.payment.zelle}（
-                    {site.payment.zelleName}）
-                  </li>
-                  <li className="pt-2">
-                    <strong>微信支付 WeChat Pay</strong>
-                    <span className="mt-2 flex h-28 w-28 items-center justify-center rounded-xl border border-dashed border-[var(--line)] bg-[var(--mist)] text-center text-[10px] text-[var(--cocoa-soft)]">
-                      QR 占位
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    className="btn-primary w-full"
+                    onClick={openMailto}
+                  >
+                    邮件通知 Email order
+                  </button>
+                  {site.orders.notifyPhone.trim() ? (
+                    <button
+                      type="button"
+                      className="btn-ghost w-full justify-center"
+                      onClick={openSms}
+                    >
+                      短信通知 Text order
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn-ghost w-full justify-center"
+                    onClick={copySummary}
+                  >
+                    {copied === "summary"
+                      ? "已复制 Copied"
+                      : "复制摘要发微信 Copy for WeChat"}
+                  </button>
+                </div>
+                {notifyHint && (
+                  <p className="text-xs text-[var(--sage)]">{notifyHint}</p>
+                )}
+                <p className="text-[11px] leading-relaxed text-[var(--cocoa-soft)]/80">
+                  店主微信 WeChat: {site.contact.wechatId}
+                  {!isPlaceholderHandle(site.contact.email) && (
+                    <>
                       <br />
-                      Replace me
+                      {site.contact.email}
+                    </>
+                  )}
+                </p>
+              </div>
+
+              {/* Step 2: pay */}
+              <div className="space-y-3 text-sm text-[var(--cocoa)]">
+                <p className="font-zh font-medium">
+                  ② 付款确认取货名额
+                  <span className="mt-0.5 block text-sm font-normal text-[var(--cocoa-soft)]">
+                    Pay via Venmo or Zelle — include order ID in the memo
+                  </span>
+                </p>
+
+                {!paymentConfigured && (
+                  <p className="border border-dashed border-[var(--clay)]/40 bg-[var(--mist)] p-3 text-xs text-[var(--cocoa-soft)]">
+                    店主尚未填入收款账号。请编辑{" "}
+                    <code className="text-[var(--cocoa)]">src/content/site.ts</code>{" "}
+                    中的 <code>payment.venmo</code> / <code>payment.zelle</code>
+                    。
+                    <span className="mt-1 block">
+                      Baker: set real Venmo/Zelle handles in site.ts before
+                      taking live orders.
                     </span>
+                  </p>
+                )}
+
+                <ul className="space-y-3 border border-[var(--line)] bg-white/50 p-4">
+                  {(showVenmo || isPlaceholderHandle(site.payment.venmo)) && (
+                    <li className="flex items-start justify-between gap-2">
+                      <span>
+                        <strong>Venmo</strong>{" "}
+                        <span className="font-mono">
+                          {showVenmo
+                            ? site.payment.venmo
+                            : site.payment.venmo}
+                        </span>
+                        {!showVenmo && (
+                          <span className="mt-0.5 block text-[11px] text-[var(--clay)]">
+                            Placeholder — replace in site.ts
+                          </span>
+                        )}
+                      </span>
+                      {showVenmo && (
+                        <button
+                          type="button"
+                          className="shrink-0 text-xs underline"
+                          onClick={() =>
+                            copyText(site.payment.venmo, "venmo")
+                          }
+                        >
+                          {copied === "venmo" ? "Copied" : "Copy"}
+                        </button>
+                      )}
+                    </li>
+                  )}
+                  {(showZelle || isPlaceholderHandle(site.payment.zelle)) && (
+                    <li className="flex items-start justify-between gap-2">
+                      <span>
+                        <strong>Zelle</strong>{" "}
+                        <span className="font-mono">{site.payment.zelle}</span>
+                        {showZelle && site.payment.zelleName && (
+                          <span className="text-[var(--cocoa-soft)]">
+                            {" "}
+                            （{site.payment.zelleName}）
+                          </span>
+                        )}
+                        {!showZelle && (
+                          <span className="mt-0.5 block text-[11px] text-[var(--clay)]">
+                            Placeholder — replace in site.ts
+                          </span>
+                        )}
+                      </span>
+                      {showZelle && (
+                        <button
+                          type="button"
+                          className="shrink-0 text-xs underline"
+                          onClick={() =>
+                            copyText(site.payment.zelle, "zelle")
+                          }
+                        >
+                          {copied === "zelle" ? "Copied" : "Copy"}
+                        </button>
+                      )}
+                    </li>
+                  )}
+                  <li className="pt-1">
+                    <strong>微信支付 WeChat Pay</strong>
+                    {showWechatQr ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={site.payment.wechatQrSrc}
+                        alt="WeChat Pay QR"
+                        className="mt-2 h-28 w-28 rounded-xl border border-[var(--line)] object-contain bg-white"
+                      />
+                    ) : (
+                      <span className="mt-2 flex h-28 w-28 items-center justify-center border border-dashed border-[var(--line)] bg-[var(--mist)] text-center text-[10px] text-[var(--cocoa-soft)]">
+                        添加微信索取收款码
+                        <br />
+                        Ask baker for QR
+                      </span>
+                    )}
                     <span className="mt-1 block text-xs text-[var(--cocoa-soft)]">
                       {site.payment.wechatNoteZh}
+                      <span className="mt-0.5 block">
+                        {site.payment.wechatNoteEn}
+                      </span>
                     </span>
                   </li>
                 </ul>
 
-                {/* STRIPE_SLOT — disabled in v1 */}
                 <button
                   type="button"
                   disabled={!CARD_PAYMENTS_ENABLED}
@@ -380,7 +659,9 @@ export function Checkout() {
                   className="btn-ghost w-full justify-center"
                   onClick={copyId}
                 >
-                  {copied ? "已复制 Copied" : "复制订单号 Copy order ID"}
+                  {copied === "id"
+                    ? "已复制 Copied"
+                    : "复制订单号 Copy order ID"}
                 </button>
                 <button
                   type="button"
@@ -393,24 +674,56 @@ export function Checkout() {
                 </button>
                 {paidClaimed && order.status !== "paid" && (
                   <p className="text-xs text-[var(--sage)]">
-                    感谢！店主核对到账后会确认取货。Thank you — we confirm
-                    pickup after payment clears.
+                    感谢！店主在 Venmo / Zelle 核对到账后会确认取货。Thank you —
+                    we confirm pickup after payment clears on our side.
                   </p>
                 )}
-                {/* Simple merchant demo control */}
-                <button
-                  type="button"
-                  className="mt-2 text-left text-xs text-[var(--cocoa-soft)]/60 underline"
-                  onClick={merchantMarkPaid}
-                >
-                  店主演示：标记已收款 · Merchant demo: mark paid
-                </button>
                 {order.status === "paid" && (
                   <p className="font-zh text-sm text-[var(--sage)]">
                     ✓ 付款已确认，取货名额已锁定。Payment confirmed — pickup
                     reserved.
                   </p>
                 )}
+
+                {/* Gated merchant control — never public */}
+                {merchantUnlocked && (
+                  <button
+                    type="button"
+                    className="mt-2 text-left text-xs text-[var(--cocoa-soft)]/70 underline"
+                    onClick={merchantMarkPaid}
+                  >
+                    店主：标记已收款 · Merchant: mark paid
+                  </button>
+                )}
+                {showMerchantGate &&
+                  !merchantUnlocked &&
+                  site.merchant.unlockPassphrase && (
+                    <div className="mt-3 border border-[var(--line)] p-3">
+                      <p className="text-[11px] text-[var(--cocoa-soft)]">
+                        Merchant unlock (?merchant=1)
+                      </p>
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          className="input-field flex-1 text-sm"
+                          type="password"
+                          value={merchantPass}
+                          onChange={(e) => setMerchantPass(e.target.value)}
+                          placeholder="Passphrase"
+                        />
+                        <button
+                          type="button"
+                          className="btn-ghost text-sm"
+                          onClick={() => {
+                            if (!tryUnlock(merchantPass)) {
+                              setNotifyHint("Passphrase incorrect.");
+                            }
+                          }}
+                        >
+                          Unlock
+                        </button>
+                      </div>
+                    </div>
+                  )}
               </div>
             </div>
           )}
@@ -422,14 +735,18 @@ export function Checkout() {
               <span>合计 Total</span>
               <span>${total.toFixed(2)}</span>
             </div>
+            {formError && step === "cart" && (
+              <p className="mb-2 text-sm text-[var(--clay)]">{formError}</p>
+            )}
             <div className="flex gap-2">
               {step !== "cart" && (
                 <button
                   type="button"
                   className="btn-ghost flex-1 justify-center"
-                  onClick={() =>
-                    setStep(step === "contact" ? "pickup" : "cart")
-                  }
+                  onClick={() => {
+                    setFormError("");
+                    setStep(step === "contact" ? "pickup" : "cart");
+                  }}
                 >
                   上一步 Back
                 </button>
@@ -448,8 +765,16 @@ export function Checkout() {
                 <button
                   type="button"
                   className="btn-primary flex-1"
-                  disabled={!pickupDate}
-                  onClick={() => setStep("contact")}
+                  onClick={() => {
+                    if (!pickupDate) {
+                      setFormError(
+                        "请选择取货日期 · Choose a pickup date first.",
+                      );
+                      return;
+                    }
+                    setFormError("");
+                    setStep("contact");
+                  }}
                 >
                   下一步 · Contact
                 </button>
@@ -458,8 +783,8 @@ export function Checkout() {
                 <button
                   type="button"
                   className="btn-primary flex-1"
-                  disabled={!name.trim() || !phone.trim() || total <= 0}
-                  onClick={submitOrder}
+                  disabled={total <= 0}
+                  onClick={() => void submitOrder()}
                 >
                   提交订单 Submit
                 </button>

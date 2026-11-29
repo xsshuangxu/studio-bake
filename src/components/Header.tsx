@@ -99,20 +99,32 @@ export function Header() {
       </div>
 
       {menuOpen && (
-        <nav className="border-t border-[var(--line)] bg-[var(--paper)]/95 px-5 py-4 md:hidden">
-          <ul className="space-y-3 text-sm text-[var(--cocoa)]">
+        <nav className="border-t border-[var(--line)] bg-[var(--paper)] px-5 py-4 md:hidden">
+          <ul className="space-y-3 text-base text-[var(--cocoa)]">
             <li>
-              <button type="button" onClick={() => go("#menu")}>
+              <button
+                type="button"
+                className="w-full py-1 text-left font-medium"
+                onClick={() => go("#menu")}
+              >
                 菜单 Menu
               </button>
             </li>
             <li>
-              <button type="button" onClick={() => go("#pickup")}>
+              <button
+                type="button"
+                className="w-full py-1 text-left font-medium"
+                onClick={() => go("#pickup")}
+              >
                 自取 Pickup
               </button>
             </li>
             <li>
-              <button type="button" onClick={() => go("#about")}>
+              <button
+                type="button"
+                className="w-full py-1 text-left font-medium"
+                onClick={() => go("#about")}
+              >
                 关于 About
               </button>
             </li>

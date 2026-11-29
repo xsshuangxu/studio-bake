@@ -40,7 +40,11 @@ export function Hero() {
             <span className="mt-1 block opacity-80">{site.hero.supportEn}</span>
           </p>
 
-          <div className="animate-rise-delay-2 mt-9">
+          <p className="animate-rise-delay-2 mt-4 text-xs uppercase tracking-[0.18em] text-[var(--butter)]">
+            Greater Boston · 预约自取
+          </p>
+
+          <div className="animate-rise-delay-2 mt-8">
             <a href="#menu" className="btn-primary bg-[var(--butter)] text-[var(--ink)] hover:bg-[var(--butter-deep)] hover:text-[var(--paper)]">
               <span className="font-zh">{site.hero.ctaZh}</span>
               <span className="opacity-50">·</span>

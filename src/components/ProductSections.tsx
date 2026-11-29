@@ -42,8 +42,11 @@ export function ProductSections() {
           <span className="font-zh">精选烘焙</span>
         </h2>
         <p className="mt-3 max-w-xl text-[var(--cocoa-soft)]">
-          Selected handmade breads, cakes, and limited runs — add to your
-          Saturday pickup order.
+          <span className="font-zh">精选手作面包、蛋糕与限量款 — 加入本周自取订单。</span>
+          <span className="mt-1 block opacity-80">
+            Selected handmade breads, cakes, and limited runs for Greater Boston
+            pickup.
+          </span>
         </p>
       </div>
 
